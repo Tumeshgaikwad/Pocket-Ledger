@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PocketLedger</title>
+<meta name="claude:search" content="PocketLedger is a dark-themed student budget and expense tracker. You set a monthly budget, add expenses by category, and watch a budget bar and a stacked category chart update. It has a filterable expense list, a daily quote, a menu with profile and settings (language, currency, warning level) and a short FAQ. Also called a pocket money tracker or spending tracker.">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:ital,wght@1,700;1,800&family=Fredoka:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#14142B;--surface:#1D1D3D;--border:#303060;--text:#EDEBFF;--muted:#9A98C4;
+  --accent:#7C6CF0;--teal:#7C6CF0;--safe:#3DDBB0;--warn:#FACC15;--danger:#FF6B8B;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"DM Sans",system-ui,sans-serif;line-height:1.5}
+main{max-width:1100px;margin:0 auto;padding:24px 20px 48px}
+h1{font-size:1.25rem;margin:0;font-weight:700}
+.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-bottom:20px}
+.menu-btn{width:42px;height:42px;border:1px solid var(--border);border-radius:10px;background:none;cursor:pointer;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px}
+.menu-btn span{display:block;width:18px;height:2px;border-radius:2px;background:var(--text)}
+.scrim{position:fixed;inset:0;background:rgba(5,5,20,.65);z-index:20}
+.drawer{position:fixed;top:0;right:0;height:100%;width:min(340px,100%);background:var(--surface);border-left:1px solid var(--border);z-index:21;padding:20px;overflow-y:auto;transform:translateX(100%);visibility:hidden;transition:transform .25s ease,visibility 0s .25s}
+.drawer.open{transform:none;visibility:visible;transition:transform .25s ease}
+.drawer-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.x{border:0;background:none;color:var(--muted);font-size:1.5rem;line-height:1;cursor:pointer;padding:4px 8px}
+.who{display:flex;gap:12px;align-items:center;padding:8px 0 14px;border-bottom:1px solid var(--border)}
+.avatar{width:42px;height:42px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700}
+.item{display:block;width:100%;text-align:left;font:inherit;color:var(--text);background:none;border:0;border-bottom:1px solid var(--border);padding:14px 4px;cursor:pointer}
+.item:hover{color:var(--accent)}
+.back{color:var(--muted);margin-bottom:12px}.back::before{content:"← "}
+.check{display:flex;align-items:center;gap:10px;color:var(--text);font-size:.95rem;margin:4px 0 16px}
+.check input{width:auto}
+.btn.ghost{background:transparent;border:1px solid var(--border);color:var(--text);margin-top:10px}
+.btn.ghost:hover{background:transparent;border-color:var(--accent)}
+.hello{margin:-8px 0 14px;font-size:1.05rem;font-weight:500}
+.hello-box{display:flex;flex-direction:column;gap:2px;padding:16px 4px;border-bottom:1px solid var(--border)}
+.faq{margin:0}
+.faq h2{font-family:"Fraunces",Georgia,"Times New Roman",serif;font-style:italic;font-weight:800;font-size:1.9rem;line-height:1.15;letter-spacing:-.01em;margin:0 0 18px;color:var(--text)}
+.faq h2::after{content:"";display:block;width:56px;height:4px;border-radius:2px;margin-top:8px;background:linear-gradient(90deg,var(--accent),var(--safe))}
+.faq details{border-bottom:1px solid var(--border)}
+.faq details:last-of-type{border-bottom:0}
+.faq summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 4px;font-weight:500}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";color:var(--muted);font-size:1.4rem;line-height:1;transition:transform .2s}
+.faq details[open] summary{color:var(--accent)}
+.faq details[open] summary::after{transform:rotate(45deg);color:var(--accent)}
+.faq summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.faq p{margin:0 0 14px;padding:0 4px;color:var(--muted);font-size:.92rem;max-width:62ch}
+.note{font-size:.8rem;color:var(--muted);margin:6px 0 0}
+h2{font-size:.95rem;margin:0 0 14px;font-weight:700}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:24px;margin-bottom:20px}
+.num{font-variant-numeric:tabular-nums}
+.summary-top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.big{font-size:2.75rem;font-weight:700;line-height:1.1;letter-spacing:-.02em}
+.muted{color:var(--muted);font-size:.9rem}
+.budget-edit{display:flex;align-items:center;gap:8px}
+.budget-edit input{width:110px}
+.track{height:12px;background:#2A2A52;border-radius:6px;overflow:hidden;margin:18px 0 12px}
+.fill{height:100%;width:0;border-radius:6px;background:var(--safe);transition:width .45s ease,background-color .3s}
+.fill.warn{background:var(--warn)}.fill.danger{background:var(--danger)}
+.alert{display:none;border-radius:8px;padding:10px 14px;font-size:.92rem;font-weight:500;margin-top:6px}
+.alert.warn{display:block;background:rgba(250,204,21,.13);color:#FDE68A}
+.alert.danger{display:block;background:rgba(255,107,139,.16);color:#FFA9BC}
+.cat{margin-bottom:16px}.cat:last-child{margin-bottom:0}
+.cat-head{display:flex;justify-content:space-between;font-size:.92rem;margin-bottom:6px}
+.cat .track{height:8px;margin:0}
+.cat .fill{background:var(--teal)}
+.seg{display:flex;gap:2px;height:14px;border-radius:7px;overflow:hidden;background:#2A2A52}
+.seg span{display:block;height:100%;transition:width .45s ease}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px}
+.legend li{display:flex;align-items:center;gap:6px;padding:0;border:0;font-size:.9rem}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.quote{margin:0 0 24px;padding:2px 0 2px 16px;border-left:3px solid var(--accent);max-width:60ch}
+.quote p{margin:0;font-size:1rem;line-height:1.5}
+.quote footer{margin-top:4px;font-size:.85rem;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+@media(max-width:720px){.grid{grid-template-columns:1fr}.big{font-size:2.2rem}}
+label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:4px}
+input,select{width:100%;font:inherit;padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text)}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.field{margin-bottom:12px}.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.btn{font:inherit;font-weight:500;background:var(--accent);color:#FFFFFF;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;width:100%}
+.btn:hover{background:#9185F5}
+.err{color:var(--danger);font-size:.85rem;min-height:1.2em;margin:8px 0 0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.chip{font:inherit;font-size:.85rem;border:1px solid var(--border);background:transparent;border-radius:999px;padding:4px 12px;cursor:pointer;color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--accent);color:#FFFFFF;border-color:var(--accent)}
+.filter-note{font-size:.85rem;color:var(--muted);margin:0 0 8px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:12px;padding:10px 8px;border-bottom:1px solid var(--border);border-radius:6px}
+li:last-child{border-bottom:0}
+li.new{animation:flash 1.6s ease}
+@keyframes flash{from{background:rgba(124,108,240,.3)}to{background:transparent}}
+.li-main{flex:1;min-width:0}.li-note{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li-sub{font-size:.8rem;color:var(--muted)}
+.del{border:0;background:none;color:var(--muted);cursor:pointer;font-size:1.1rem;padding:4px 8px;border-radius:6px}
+.del:hover{color:var(--danger)}
+.empty{color:var(--muted);padding:16px 0;text-align:center}
+@media(prefers-reduced-motion:reduce){.fill,.seg span,.drawer,.faq summary::after{transition:none}li.new{animation:none}}
+.g-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.g-level{font-size:1.6rem;font-weight:700;line-height:1.2}.g-streak{font-weight:700;color:var(--warn)}
+.badges{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.badge{width:80px;text-align:center;padding:8px 4px;border:1px solid var(--border);border-radius:10px;opacity:.4;filter:grayscale(1)}
+.badge.got{opacity:1;filter:none;border-color:var(--accent)}
+.badge span{font-size:1.6rem;display:block}.badge small{font-size:.7rem;color:var(--muted)}
+.code-row{display:flex;gap:8px}.code-row .btn{width:auto;flex:1}
+.toasts{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:max-content;max-width:92vw}
+.toast{background:var(--accent);color:#fff;padding:10px 16px;border-radius:999px;font-weight:500;box-shadow:0 6px 20px rgba(0,0,0,.4);animation:pop .3s ease}
+.toast.out{opacity:0;transition:opacity .25s}
+@keyframes pop{from{transform:translateY(14px) scale(.9);opacity:0}}
+.conf{position:fixed;top:-30px;z-index:39;font-size:1.4rem;pointer-events:none;animation:fall 1.8s ease-in forwards}
+@keyframes fall{to{transform:translateY(105vh) rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.toast{animation:none}}
+.mini{padding:16px}
+.mini-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.mini-head strong{font-size:1.05rem}.k-amt{font-weight:700;font-size:1.2rem}
+.mini .track{height:8px;margin:10px 0 6px}
+.mini .muted{font-size:.8rem}.mini p.muted{margin:6px 0 0}
+.mini .badges{gap:6px;margin-top:10px}
+.mini .badge{width:auto;padding:4px 8px}.mini .badge span{font-size:1.15rem}.mini .badge small{display:none}
+.mini .code-row{margin-top:12px}.mini .code-row input{min-width:0;flex:2}
+.mini .code-row .btn{padding:9px 10px;font-size:.85rem}.mini .code-row .btn.ghost{margin-top:0}
+.mini .err{margin:6px 0 0;min-height:1em}.mini .note{margin:2px 0 0}
+.intro{display:flex;justify-content:space-between;align-items:flex-end;gap:8px 32px;flex-wrap:wrap;margin-bottom:20px}
+.intro .hello,.intro .quote{margin:0}.intro .quote{max-width:48ch}.intro .quote p{font-size:.92rem}
+.layout{display:grid;grid-template-columns:1.2fr .8fr;gap:20px;align-items:start;margin-bottom:20px}
+.col{display:flex;flex-direction:column;gap:20px;min-width:0}
+.layout .card{margin-bottom:0}
+@media(max-width:899px){.layout{display:flex;flex-direction:column}.col{display:contents}}
+@media(max-width:720px){.card{padding:16px}.top{margin-bottom:14px}}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:599px){.duo{grid-template-columns:1fr}}
+.keeper{display:flex;align-items:center;gap:12px}.jar{width:96px;flex:none;transform-origin:50% 65%}
+.k-info{display:flex;flex-direction:column;gap:2px;min-width:0}.k-info strong{font-size:1.05rem}
+.mini .code-row{flex-wrap:wrap}.mini .code-row input{flex:2 1 90px}.mini .code-row .btn{flex:1 1 auto}
+.k-title{display:flex;align-items:center;gap:6px}.k-title .x{font-size:1rem;padding:0 4px}
+#dropCoin{opacity:0}#dropCoin.go{animation:drop .6s ease-in}
+@keyframes drop{0%{opacity:1;transform:translateY(0)}80%{opacity:1;transform:translateY(18px)}100%{opacity:0;transform:translateY(20px)}}
+.jar.bump{animation:bump .45s ease}
+@keyframes bump{30%{transform:scale(1.12) rotate(-4deg)}60%{transform:scale(.97)}}
+@media(prefers-reduced-motion:reduce){.jar.bump,#dropCoin.go{animation:none}}
+.top h1{font-family:"Fredoka","DM Sans",system-ui,sans-serif;font-weight:700;font-size:2.1rem;line-height:1.1;letter-spacing:.01em;text-align:center;color:var(--accent)}
+@supports((-webkit-background-clip:text) or (background-clip:text)){.top h1{background:linear-gradient(90deg,var(--accent),var(--safe));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}}
+.top .menu-btn{justify-self:end}
+@media(max-width:480px){.top h1{font-size:1.7rem}}
+</style>
+</head>
+<body>
+<main>
+  <header class="top"><span aria-hidden="true"></span><h1>PocketLedger</h1>
+    <button class="menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="drawer"><span></span><span></span><span></span></button>
+  </header>
+  <div class="intro">
+  <p class="hello" id="hello"></p>
+  <blockquote class="quote" aria-label="Quote of the day">
+    <p id="qtext"></p>
+    <footer id="qby"></footer>
+  </blockquote>
+  </div>
+
+  <div class="layout">
+  <div class="col">
+  <section style="order:1" class="card" aria-label="Monthly budget summary">
+    <div class="summary-top">
+      <div>
+        <div class="muted" data-i18n="left">Left this month</div>
+        <div class="big num" id="left">₹0</div>
+      </div>
+      <div class="budget-edit">
+        <label for="budget" id="lblBudget" style="margin:0">Monthly budget ₹</label>
+        <input id="budget" type="number" min="1" step="100" value="5000">
+      </div>
+    </div>
+    <div class="track" role="progressbar" aria-label="Budget used" aria-valuemin="0" aria-valuemax="100" id="bar">
+      <div class="fill" id="fill"></div>
+    </div>
+    <div class="muted num" id="spentLine"></div>
+    <div class="alert" id="alert" role="status" aria-live="polite"></div>
+    <p class="note" id="storeWarn" role="status" hidden></p>
+  </section>
+  <section style="order:2" class="card" aria-label="Spending by category">
+    <h2 data-i18n="where">Where it went</h2>
+    <div id="cats"></div>
+  </section>
+  <div class="duo" style="order:5">
+  <section class="card mini" aria-label="Your progress">
+      <div class="mini-head"><strong id="gLevel"></strong><span class="g-streak" id="gStreak"></span></div>
+      <div class="track"><div class="fill" id="gBar"></div></div>
+      <div class="muted num" id="gXp"></div>
+      <p class="muted" id="gPace"></p>
+      <div class="badges" id="gBadges"></div>
+    </section>
+    <section class="card mini" aria-label="Money keeper">
+      <div class="keeper">
+        <svg class="jar" id="pigSvg" viewBox="0 0 120 100" role="img" aria-label="Piggy bank filled with gold coins">
+          <defs>
+            <clipPath id="pigIn"><ellipse cx="56" cy="56" rx="40" ry="29"/></clipPath>
+            <clipPath id="jarLvl"><rect id="jarFill" x="0" y="55" width="120" height="60" style="transition:y .5s ease"/></clipPath>
+          </defs>
+          <rect x="32" y="78" width="12" height="16" rx="4" fill="#E0708F"/><rect x="66" y="78" width="12" height="16" rx="4" fill="#E0708F"/>
+          <path d="M72 32L80 13L92 35Z" fill="#E0708F"/>
+          <ellipse cx="56" cy="56" rx="40" ry="29" fill="#FFB3C9"/>
+          <g clip-path="url(#pigIn)"><g clip-path="url(#jarLvl)" id="jarCoins"></g></g>
+          <ellipse cx="56" cy="56" rx="40" ry="29" fill="none" stroke="#E0708F" stroke-width="2.5"/>
+          <path d="M17 52C7 48 6 40 12 37" fill="none" stroke="#E0708F" stroke-width="3" stroke-linecap="round"/>
+          <ellipse cx="98" cy="58" rx="11" ry="9" fill="#FF8FB1" stroke="#E0708F" stroke-width="2"/>
+          <circle cx="95" cy="58" r="1.8" fill="#8A3552"/><circle cx="101" cy="58" r="1.8" fill="#8A3552"/>
+          <circle cx="84" cy="45" r="2.7" fill="#3A1A28"/>
+          <rect x="46" y="25" width="20" height="4" rx="2" fill="#8A3552"/>
+          <path d="M26 46C28 40 34 36 40 35" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="3" stroke-linecap="round"/>
+          <g id="dropCoin"><circle cx="56" cy="6" r="6" fill="#F7C948" stroke="#B8860B"/><circle cx="56" cy="6" r="3.4" fill="none" stroke="#D9A21B" stroke-width=".8"/></g>
+        </svg>
+        <div class="k-info"><div class="k-title"><strong>Money keeper</strong><button class="x" id="sndBtn" aria-label="Sound on" aria-pressed="true">🔊</button></div><span class="num k-amt" id="kSaved"></span><span class="muted" id="jarGoal"></span></div>
+      </div>
+      <div class="code-row"><input id="kAmt" type="number" min="1" step="1" aria-label="Amount to keep"><button class="btn" id="keepBtn">Keep</button><button class="btn ghost" id="takeBtn">Take out</button></div>
+      <p class="err" id="kMsg" role="alert"></p>
+      <p class="note">1 XP per ₹10 added above your best balance.</p>
+    </section>
+  </div>
+  </div>
+  <div class="col">
+  <section style="order:3" class="card" aria-label="Add expense">
+      <h2 data-i18n="addTitle">Add expense</h2>
+      <div class="row2">
+        <div class="field"><label for="amt" id="lblAmt">Amount (₹)</label><input id="amt" type="number" min="1" step="1" placeholder="120"></div>
+        <div class="field"><label for="cat" data-i18n="category">Category</label>
+          <select id="cat"><option>Food</option><option>Travel</option><option>Study</option><option>Fun</option><option>Other</option></select></div>
+      </div>
+      <div class="field"><label for="date" data-i18n="date">Date</label><input id="date" type="date"></div>
+      <button class="btn" id="add" data-i18n="addTitle">Add expense</button>
+      <p class="err" id="err" role="alert"></p>
+    </section>
+  <section style="order:4" class="card" aria-label="Recent expenses">
+      <h2 data-i18n="recent">Recent expenses</h2>
+      <div class="chips" id="chips"></div>
+      <p class="filter-note num" id="filterNote"></p>
+      <ul id="list"></ul>
+    </section>
+  </div>
+  </div>
+
+  <section class="card faq" aria-label="Frequently asked questions">
+    <h2>Good to know</h2>
+    <details><summary>Why track small daily spends?</summary>
+      <p>Snacks, bus fares and stationery feel tiny one at a time, but they add up fast. Logging each one shows where your pocket money really goes, so you can decide what to cut before the month runs out.</p></details>
+    <details><summary>What are some common financial challenges for students?</summary>
+      <p>The usual ones are overspending on small, frequent purchases, running out of money before the month ends, leaning on credit or borrowing for everyday costs, and not knowing where the money went. Tracking your spending and setting a monthly budget helps you catch these early.</p></details>
+    <details><summary>How does the budget warning work?</summary>
+      <p>The budget bar stays green while you're comfortable, turns yellow once you've used 75% of your monthly budget, and turns red when you go over. You can change the 75% in Settings.</p></details>
+    <details><summary>Is my data saved anywhere?</summary>
+      <p>Nothing is sent to a server. Your expenses, budget and settings are saved in this browser, so they are still here after a refresh or a restart. They stay on this device only: clearing your browser data, or using a private window, will erase them.</p></details>
+    <details><summary>Can I use a different currency or language?</summary>
+      <p>Yes. Open the menu in the top corner, choose Settings, then pick a currency or language. Currency conversion uses fixed rates: $1 = ₹92.31, €1 = ₹98.53 and £1 = ₹117.77. Amounts are stored in rupees, so switching currency only changes how they are shown.</p></details>
+    <details><summary>How do points, badges and the league work?</summary>
+      <p>You earn XP for logging expenses, keeping a daily streak and staying ahead of an even spending pace for the month. Every 100 XP is a new level, and badges unlock along the way. Put money in the Money keeper to earn extra XP.</p></details>
+    <details><summary>Do I need an account or a bank link?</summary>
+      <p>No. PocketLedger works with sample numbers and your own entries only. There's no login and no bank connection.</p></details>
+  </section>
+</main>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Menu">
+  <div class="drawer-head"><strong id="dTitle"></strong><button class="x" id="dClose" aria-label="Close menu">×</button></div>
+
+  <div id="v-menu">
+    <div class="who"><div class="avatar" id="avatar">S</div><div id="whoName"></div></div>
+    <div class="hello-box"><strong id="helloMenu"></strong><span class="muted" data-i18n="heySub"></span></div>
+    <button class="item" data-view="profile" data-i18n="profile">Profile</button>
+    <button class="item" data-view="settings" data-i18n="settings">Settings</button>
+  </div>
+
+  <div id="v-profile" hidden>
+    <button class="item back" data-back data-i18n="back">Back</button>
+    <div class="field"><label for="pName" data-i18n="name">Name</label><input id="pName" type="text" maxlength="24"></div>
+    <button class="btn" id="pSave" data-i18n="save">Save</button>
+    <p class="note" id="pMsg" role="status"></p>
+  </div>
+
+  <div id="v-settings" hidden>
+    <button class="item back" data-back data-i18n="back">Back</button>
+    <div class="field"><label for="sLang" data-i18n="language">Language</label>
+      <select id="sLang"><option value="en">English</option><option value="hi">हिन्दी</option><option value="mr">मराठी</option></select></div>
+    <div class="field"><label for="sCur" data-i18n="currency">Currency</label>
+      <select id="sCur"><option value="INR">₹ INR</option><option value="USD">$ USD</option><option value="EUR">€ EUR</option><option value="GBP">£ GBP</option></select>
+      <p class="note" data-i18n="rateNote"></p></div>
+    <div class="field"><label for="sWarn" data-i18n="warnAt">Warn me at</label>
+      <select id="sWarn"><option value="50">50%</option><option value="60">60%</option><option value="75">75%</option><option value="80">80%</option><option value="90">90%</option></select></div>
+    <label class="check"><input type="checkbox" id="sQuote"><span data-i18n="showQuote">Show daily quote</span></label>
+    <button class="btn ghost" id="resetBtn" data-i18n="reset">Reset sample data</button>
+  </div>
+</aside>
+
+<script>
+const CATS = ["Food","Travel","Study","Fun","Other"];
+const ICON = {Food:"🍜",Travel:"🚌",Study:"📚",Fun:"🎮",Other:"🧾"};
+const COLORS = {Food:"#7C6CF0",Travel:"#3DDBB0",Study:"#FFA46B",Fun:"#FF6B8B",Other:"#9A98C4"};
+let WARN_AT = 75; // bar turns yellow and warns at this % of the budget (Settings can change it)
+
+let expenses = [
+  {id:1,amt:120,cat:"Food",note:"Canteen lunch",date:"2026-12-02"},
+  {id:2,amt:60,cat:"Travel",note:"Bus pass top-up",date:"2026-12-03"},
+  {id:3,amt:250,cat:"Study",note:"Notebooks and pens",date:"2026-12-05"},
+  {id:4,amt:90,cat:"Food",note:"Chai and samosa",date:"2026-12-07"},
+  {id:5,amt:299,cat:"Fun",note:"Movie night",date:"2026-12-08"},
+  {id:6,amt:150,cat:"Travel",note:"Auto to college",date:"2026-12-10"},
+  {id:7,amt:180,cat:"Food",note:"Pizza with friends",date:"2026-12-12"},
+  {id:8,amt:75,cat:"Study",note:"Xerox and printouts",date:"2026-12-14"}
+];
+let nextId = 9, filter = "All", justAdded = null;
+const SAMPLE = expenses.map(e=>({...e}));
+
+const $ = id => document.getElementById(id);
+const inr = n => {
+  const v = n * RATE[S.cur];
+  return SYM[S.cur] + v.toLocaleString(S.cur === "INR" ? "en-IN" : "en-US", {maximumFractionDigits: S.cur === "INR" ? 0 : 2});
+};
+let budgetINR = 5000;
+const budget = () => budgetINR;
+
+function render(){
+  const B = budget();
+  const spent = expenses.reduce((s,e)=>s+e.amt,0);
+  const left = B - spent;
+  const pct = spent / B * 100;
+
+  // Summary: the only place with warnings
+  $("left").textContent = left >= 0 ? inr(left) : "-" + inr(-left);
+  $("spentLine").textContent = t("spent").replace("{a}",inr(spent)).replace("{b}",inr(B)) + " (" + Math.round(pct) + "%)";
+  const fill = $("fill"), alert = $("alert");
+  fill.style.width = Math.min(pct,100) + "%";
+  fill.className = "fill" + (pct >= 100 ? " danger" : pct >= WARN_AT ? " warn" : "");
+  $("bar").setAttribute("aria-valuenow", Math.min(Math.round(pct),100));
+  if (pct > 100){
+    alert.className = "alert danger";
+    alert.textContent = t("over").replace("{x}",inr(-left));
+  } else if (pct >= WARN_AT){
+    alert.className = "alert warn";
+    alert.textContent = t("warn").replace("{left}",inr(left)).replace("{b}",inr(B));
+  } else {
+    alert.className = "alert"; alert.textContent = "";
+  }
+
+  // Category split: one stacked bar, share of total spent
+  const totals = CATS.map(c=>expenses.filter(e=>e.cat===c).reduce((t,e)=>t+e.amt,0));
+  $("cats").innerHTML = `<div class="seg" role="img" aria-label="Spending split by category">` +
+    CATS.map((c,k)=> totals[k] ? `<span style="width:${totals[k]/spent*100}%;background:${COLORS[c]}"></span>` : "").join("") +
+    `</div><ul class="legend">` +
+    CATS.map((c,k)=>`<li><i style="background:${COLORS[c]}"></i>${tc(c)} <b class="num">${spent ? Math.round(totals[k]/spent*100) : 0}%</b> <span class="muted num">${inr(totals[k])}</span></li>`).join("") +
+    `</ul>`;
+
+  // Filter chips + list
+  $("chips").innerHTML = ["All",...CATS].map(c=>
+    `<button class="chip" aria-pressed="${filter===c}" data-f="${c}">${tc(c)}</button>`).join("");
+  const shown = expenses.filter(e=>filter==="All"||e.cat===filter)
+    .sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+  $("filterNote").textContent = filter==="All" ? "" :
+    t("showing") + " " + tc(filter) + ": " + inr(shown.reduce((s,e)=>s+e.amt,0)) + " · " + shown.length + " " + t("items");
+  $("list").innerHTML = shown.length ? shown.map(e=>
+    `<li class="${e.id===justAdded?"new":""}"><span aria-hidden="true">${ICON[e.cat]}</span>
+      <div class="li-main"><div class="li-note">${tc(e.cat)}</div><div class="li-sub">${fmtDate(e.date)}</div></div>
+      <strong class="num">${inr(e.amt)}</strong>
+      <button class="del" data-del="${e.id}" aria-label="Delete ${e.cat} expense on ${fmtDate(e.date)}">×</button></li>`).join("")
+    : `<li class="empty">${t("empty")}</li>`;
+  justAdded = null;
+  renderGame();
+}
+
+const esc = s => s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtDate = d => new Date(d+"T00:00:00").toLocaleDateString(LOC[S.lang],{day:"numeric",month:"short"});
+
+const ymd = d => d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+const today = () => ymd(new Date());
+$("date").value = today();
+
+$("add").addEventListener("click",()=>{
+  const amt = Math.round(Number($("amt").value) / RATE[S.cur] * 1e4) / 1e4, date = $("date").value;
+  if (!(amt > 0)) { $("err").textContent = t("errAmt"); return; }
+  if (!date) { $("err").textContent = t("errDate"); return; }
+  $("err").textContent = "";
+  const e = {id:nextId++,amt,cat:$("cat").value,date};
+  expenses.push(e); justAdded = e.id;
+  $("amt").value = "";
+  saveData(); onLogged(); render();
+});
+[$("amt"),$("date")].forEach(el => el.addEventListener("keydown", ev => { if (ev.key === "Enter") $("add").click(); }));
+$("chips").addEventListener("click",e=>{
+  const f = e.target.dataset.f; if (f){ filter = f; render(); }
+});
+$("list").addEventListener("click",e=>{
+  const id = Number(e.target.dataset.del);
+  if (id){ expenses = expenses.filter(x=>x.id!==id); saveData(); render(); }
+});
+
+// ---- Settings, language and currency ----
+const S = {lang:"en", cur:"INR", warn:75, quote:true, name:"Student"};
+// Rupees per 1 unit of each currency. Edit these numbers to change the exchange rates.
+const INR_PER = {USD:92.31, EUR:98.53, GBP:117.77};
+const RATE = {INR:1, USD:1/INR_PER.USD, EUR:1/INR_PER.EUR, GBP:1/INR_PER.GBP};
+const SYM  = {INR:"₹", USD:"$", EUR:"€", GBP:"£"};
+const LOC  = {en:"en-IN", hi:"hi-IN", mr:"mr-IN"};
+const I18N = {
+ en:{resetSure:"Tap again to confirm",noStore:"Could not save in this browser, so your data will be lost on refresh. Check that site storage is not blocked.",menu:"Menu",hey:"Hey, {name} 👋",heyGuest:"Hey there 👋",heySub:"Let's keep your month on track.",left:"Left this month",where:"Where it went",addTitle:"Add expense",category:"Category",date:"Date",recent:"Recent expenses",budget:"Monthly budget",amount:"Amount",profile:"Profile",settings:"Settings",back:"Back",name:"Name",save:"Save",saved:"Saved",language:"Language",currency:"Currency",warnAt:"Warn me at (% of budget used)",showQuote:"Show daily quote",reset:"Reset sample data",rateNote:"Fixed rates: $1 = ₹92.31, €1 = ₹98.53, £1 = ₹117.77.",spent:"{a} spent of {b}",over:"You're over budget by {x}.",warn:"Careful: only {left} remaining of your {b} budget.",showing:"Showing",items:"expenses",empty:"No expenses here yet. Add one on the left.",errAmt:"Enter an amount greater than 0.",errDate:"Pick a date.","cat.All":"All","cat.Food":"Food","cat.Travel":"Travel","cat.Study":"Study","cat.Fun":"Fun","cat.Other":"Other"},
+ hi:{resetSure:"पक्का करने के लिए फिर दबाएँ",noStore:"इस ब्राउज़र में सेव नहीं हो सका, इसलिए रिफ्रेश करने पर डेटा चला जाएगा। जाँचें कि साइट स्टोरेज ब्लॉक न हो।",menu:"मेन्यू",hey:"नमस्ते, {name} 👋",heyGuest:"नमस्ते 👋",heySub:"आइए आपका महीना सही राह पर रखें।",left:"इस महीने बचे",where:"पैसा कहाँ गया",addTitle:"खर्च जोड़ें",category:"श्रेणी",date:"तारीख",recent:"हाल के खर्च",budget:"मासिक बजट",amount:"राशि",profile:"प्रोफ़ाइल",settings:"सेटिंग्स",back:"वापस",name:"नाम",save:"सहेजें",saved:"सहेजा गया",language:"भाषा",currency:"मुद्रा",warnAt:"चेतावनी (बजट उपयोग का %)",showQuote:"रोज़ का विचार दिखाएँ",reset:"नमूना डेटा रीसेट करें",rateNote:"तय दरें: $1 = ₹92.31, €1 = ₹98.53, £1 = ₹117.77।",spent:"{b} में से {a} खर्च",over:"आप बजट से {x} ज़्यादा खर्च कर चुके हैं।",warn:"सावधान: आपके {b} के बजट में सिर्फ़ {left} बचे हैं।",showing:"दिखा रहे हैं",items:"खर्च",empty:"यहाँ अभी कोई खर्च नहीं है। बाईं ओर जोड़ें।",errAmt:"0 से ज़्यादा राशि डालें।",errDate:"तारीख चुनें।","cat.All":"सभी","cat.Food":"खाना","cat.Travel":"यात्रा","cat.Study":"पढ़ाई","cat.Fun":"मनोरंजन","cat.Other":"अन्य"},
+ mr:{resetSure:"खात्री करण्यासाठी पुन्हा दाबा",noStore:"या ब्राउझरमध्ये जतन करता आले नाही, त्यामुळे रिफ्रेश केल्यावर डेटा जाईल. साइट स्टोरेज ब्लॉक नाही ना ते तपासा.",menu:"मेनू",hey:"नमस्कार, {name} 👋",heyGuest:"नमस्कार 👋",heySub:"चला, तुमचा महिना योग्य मार्गावर ठेवूया.",left:"या महिन्यात शिल्लक",where:"पैसे कुठे गेले",addTitle:"खर्च जोडा",category:"श्रेणी",date:"तारीख",recent:"अलीकडील खर्च",budget:"मासिक बजेट",amount:"रक्कम",profile:"प्रोफाइल",settings:"सेटिंग्ज",back:"मागे",name:"नाव",save:"जतन करा",saved:"जतन केले",language:"भाषा",currency:"चलन",warnAt:"इशारा (बजेट वापराचा %)",showQuote:"रोजचा विचार दाखवा",reset:"नमुना डेटा रीसेट करा",rateNote:"ठरावीक दर: $1 = ₹92.31, €1 = ₹98.53, £1 = ₹117.77.",spent:"{b} पैकी {a} खर्च",over:"तुम्ही बजेटपेक्षा {x} जास्त खर्च केला आहे.",warn:"सावध: तुमच्या {b} बजेटपैकी फक्त {left} शिल्लक आहेत.",showing:"दाखवत आहे",items:"खर्च",empty:"येथे अजून खर्च नाही. डावीकडे जोडा.",errAmt:"0 पेक्षा जास्त रक्कम टाका.",errDate:"तारीख निवडा.","cat.All":"सर्व","cat.Food":"जेवण","cat.Travel":"प्रवास","cat.Study":"अभ्यास","cat.Fun":"मौजमजा","cat.Other":"इतर"}
+};
+const t  = k => (I18N[S.lang] && I18N[S.lang][k]) || I18N.en[k] || k;
+const tc = c => t("cat." + c);
+
+try{ localStorage.removeItem("pl-rates"); }catch(e){}   // drop rates cached by an earlier version
+
+// ---- Saved data (expenses + budget) ----
+const DATA_KEY = "pl-data";
+let storageOk = true;
+function saveData(){
+  try{
+    localStorage.setItem(DATA_KEY, JSON.stringify({v:1, expenses, budgetINR}));
+    storageOk = true;
+  }catch(e){ storageOk = false; }   // private mode, blocked storage or full quota
+  const w = $("storeWarn");
+  w.hidden = storageOk; w.textContent = storageOk ? "" : t("noStore");
+}
+function loadData(){
+  let d;
+  try{ d = JSON.parse(localStorage.getItem(DATA_KEY) || "null"); }catch(e){ d = null; }
+  if (!d || typeof d !== "object") return;           // first visit: keep the sample data
+  if (Array.isArray(d.expenses)){
+    const seen = new Set();
+    expenses = d.expenses.filter(e => e && Number.isFinite(e.amt) && e.amt > 0 &&
+        CATS.includes(e.cat) && /^\d{4}-\d{2}-\d{2}$/.test(e.date))
+      .map(e => ({id:Number.isInteger(e.id) ? e.id : 0, amt:e.amt, cat:e.cat, date:e.date, note:e.note}));
+    let top = expenses.reduce((m,e) => Math.max(m,e.id), 0);
+    expenses.forEach(e => { if (!e.id || seen.has(e.id)) e.id = ++top; seen.add(e.id); });
+    nextId = top + 1;
+  }
+  if (Number.isFinite(d.budgetINR) && d.budgetINR > 0) budgetINR = d.budgetINR;
+}
+// Keep several open tabs in step with each other
+window.addEventListener("storage", e => { if (e.key === DATA_KEY){ loadData(); applyLang(); } });
+
+function save(){ try{ localStorage.setItem("pl-settings", JSON.stringify({lang:S.lang,cur:S.cur,warn:S.warn,quote:S.quote,name:S.name})); }catch(e){} }
+function load(){
+  try{ Object.assign(S, JSON.parse(localStorage.getItem("pl-settings") || "{}")); }catch(e){}
+  if (!I18N[S.lang]) S.lang = "en";
+  if (!RATE[S.cur]) S.cur = "INR";
+  if (![50,60,75,80,90].includes(S.warn)) S.warn = 75;
+  if (!S.name) S.name = "Student";
+}
+
+function applyLang(){
+  document.documentElement.lang = S.lang;
+  document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  $("lblBudget").textContent = t("budget") + " " + SYM[S.cur];
+  $("lblAmt").textContent = t("amount") + " (" + SYM[S.cur] + ")";
+  const sel = $("cat").value || CATS[0];
+  $("cat").innerHTML = CATS.map(c => `<option value="${c}">${tc(c)}</option>`).join("");
+  $("cat").value = sel;
+  $("whoName").textContent = S.name;
+  const hey = S.name === "Student" ? t("heyGuest") : t("hey").replace("{name}", S.name);
+  $("hello").textContent = hey; $("helloMenu").textContent = hey;
+  $("avatar").textContent = Array.from(S.name)[0].toUpperCase();
+  $("pName").value = S.name;
+  $("sLang").value = S.lang; $("sCur").value = S.cur; $("sWarn").value = String(S.warn); $("sQuote").checked = S.quote;
+  $("budget").value = Math.round(budgetINR * RATE[S.cur] * 100) / 100;
+  document.querySelector(".quote").hidden = !S.quote;
+  WARN_AT = S.warn;
+  setView(currentView);
+  render();
+}
+
+// ---- Menu drawer ----
+let currentView = "menu";
+function setView(n){
+  currentView = n;
+  ["menu","profile","settings"].forEach(v => $("v-" + v).hidden = v !== n);
+  $("dTitle").textContent = t(n === "menu" ? "menu" : n);
+}
+function openMenu(){
+  $("drawer").classList.add("open"); $("drawer").setAttribute("aria-hidden","false");
+  $("scrim").hidden = false; $("menuBtn").setAttribute("aria-expanded","true");
+  setView("menu"); $("dClose").focus();
+}
+function closeMenu(){
+  $("drawer").classList.remove("open"); $("drawer").setAttribute("aria-hidden","true");
+  $("scrim").hidden = true; $("menuBtn").setAttribute("aria-expanded","false"); $("menuBtn").focus();
+}
+$("menuBtn").addEventListener("click", openMenu);
+$("dClose").addEventListener("click", closeMenu);
+$("scrim").addEventListener("click", closeMenu);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("drawer").classList.contains("open")) closeMenu(); });
+$("drawer").addEventListener("click", e => {
+  if (e.target.closest("[data-back]")) { setView("menu"); return; }
+  const v = e.target.closest("[data-view]");
+  if (!v) return;
+  $("pMsg").textContent = "";
+  setView(v.dataset.view);
+});
+
+// Profile (name only, saved in this browser)
+$("pSave").addEventListener("click", () => {
+  S.name = $("pName").value.trim() || "Student"; save(); applyLang(); setView("profile"); $("pMsg").textContent = t("saved");
+});
+// Settings
+$("sLang").addEventListener("change", e => { S.lang = e.target.value; save(); applyLang(); setView("settings"); });
+$("sCur").addEventListener("change", e => { S.cur = e.target.value; save(); applyLang(); setView("settings"); });
+$("sWarn").addEventListener("change", e => { S.warn = Number(e.target.value); WARN_AT = S.warn; save(); render(); });
+$("sQuote").addEventListener("change", e => { S.quote = e.target.checked; save(); document.querySelector(".quote").hidden = !S.quote; });
+let resetTimer = null;
+function disarmReset(){ clearTimeout(resetTimer); resetTimer = null; $("resetBtn").textContent = t("reset"); }
+$("resetBtn").addEventListener("click", () => {
+  if (!resetTimer){ $("resetBtn").textContent = t("resetSure"); resetTimer = setTimeout(disarmReset, 4000); return; }
+  disarmReset();
+  expenses = SAMPLE.map(e => ({...e})); nextId = 9; filter = "All"; budgetINR = 5000;
+  saveData(); applyLang();
+});
+$("budget").addEventListener("input", () => { budgetINR = Math.max(1, Number($("budget").value) || 1) / RATE[S.cur]; saveData(); render(); });
+
+// Quote of the day: one per calendar day, cycling through the list
+const QUOTES = [
+  ["Wealth consists not in having great possessions, but in having few wants.","Epictetus"],
+  ["It is not the man who has too little, but the man who craves more, that is poor.","Seneca"],
+  ["The price of anything is the amount of life you exchange for it.","Henry David Thoreau"],
+  ["Small spends are quiet. Added up, they get loud.",""],
+  ["Budgeting isn’t saying no to fun. It’s deciding what deserves your yes.",""],
+  ["A plan for your money is a kindness to your future self.",""],
+  ["You don’t need a big income to build a calm relationship with money.",""],
+  ["Track it, and it stops being a mystery.",""],
+  ["Every rupee has a job. Give it a good one.",""],
+  ["Discipline today is freedom next month.",""],
+  ["Spend like someone you’d be proud to meet in a year.",""],
+  ["The habit matters more than the amount.",""],
+  ["Enough is a feeling you can practise.",""],
+  ["What you notice, you can change.",""],
+  ["Saving isn’t about having less. It’s about having choices.",""],
+  ["A good day with little spending is still a good day.",""],
+  ["Be generous with your time, careful with your impulses.",""],
+  ["Progress is a few good decisions, repeated.",""],
+  ["Money is a tool, not a scoreboard.",""],
+  ["You can’t control every price, but you can control the pause before paying.",""],
+  ["The cheapest thing you’ll ever buy is a moment to think.",""],
+  ["Today’s small choice is next month’s big relief.",""],
+  ["Don’t compare your budget to anyone else’s. Compare it to your goals.",""],
+  ["Calm comes from knowing where your money went.",""],
+  ["Start where you are. A tiny budget still counts.",""],
+  ["Wanting something is not an emergency.",""],
+  ["Good habits are bought slowly and paid back forever.",""],
+  ["Be kind to yourself when a month goes off plan. Then begin again.",""],
+  ["A full month is built one ordinary day at a time.",""],
+  ["The best time to track your spending was last month. The second best is now.",""]
+];
+(function showQuote(){
+  const d = new Date();
+  const doy = Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()) - Date.UTC(d.getFullYear(),0,0)) / 864e5);
+  const q = QUOTES[doy % QUOTES.length];
+  $("qtext").textContent = "“" + q[0] + "”";
+  $("qby").textContent = q[1] ? "— " + q[1] : "";
+  $("qby").style.display = q[1] ? "block" : "none";
+})();
+
+// ---- Game: XP, streaks, badges, savings rewards, friends league ----
+const BADGES = {
+  first:["🌱","First Step","Log your first expense"],
+  s3:["🔥","3-Day Streak","Log expenses 3 days in a row"],
+  s7:["⚡","7-Day Streak","Log expenses 7 days in a row"],
+  p5:["🥉","Bronze Saver","Get 5% of your budget ahead of pace"],
+  p10:["🥈","Silver Saver","Get 10% of your budget ahead of pace"],
+  p20:["🥇","Gold Saver","Get 20% of your budget ahead of pace"],
+  k500:["🐷","Piggy Keeper","Keep ₹500 in your keeper"],
+  k1000:["🏦","Vault","Keep ₹1,000 in your keeper"]
+};
+const GK = "pl-game";
+let G = {v:2, xp:50, saved:149, peak:149, streak:0, last:"", badges:[], claimed:{}};   // start: level 1.5, ₹149 kept
+const lvl = xp => Math.floor(xp/100) + 1;
+const lvlText = xp => (1 + xp/100).toFixed(1);
+function loadGame(){
+  try{
+    const d = JSON.parse(localStorage.getItem(GK) || "null");
+    if (d && typeof d === "object"){
+      G.streak = Math.max(0, Number(d.streak) || 0);
+      G.last = /^\d{4}-\d{2}-\d{2}$/.test(d.last) ? d.last : "";
+      G.badges = Array.isArray(d.badges) ? d.badges.filter(b => BADGES[b]) : [];
+      G.claimed = d.claimed && typeof d.claimed === "object" ? d.claimed : {};
+      if (d.v === 2){   // older saves keep the starting XP and kept money
+        G.xp = Math.max(0, Number(d.xp) || 0); G.saved = Math.max(0, Number(d.saved) || 0);
+        G.peak = Math.max(G.saved, Number(d.peak) || 0);
+      }
+    }
+  }catch(e){}
+  saveGame();
+}
+function saveGame(){ try{ localStorage.setItem(GK, JSON.stringify(G)); }catch(e){} }
+
+// Short popups, with a little confetti for big moments
+const toastQ = []; let toasting = false;
+function toast(msg, big){ toastQ.push([msg,big]); if (!toasting) nextToast(); }
+function nextToast(){
+  const q = toastQ.shift(); if (!q){ toasting = false; return; }
+  toasting = true;
+  const el = document.createElement("div"); el.className = "toast"; el.textContent = q[0]; $("toasts").appendChild(el);
+  if (q[1]) confetti();
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => { el.remove(); nextToast(); }, 250); }, 2400);
+}
+function confetti(){
+  if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  const E = ["🎉","✨","🪙","⭐","💜"];
+  for (let i = 0; i < 16; i++){
+    const s = document.createElement("span"); s.className = "conf"; s.textContent = E[i % 5];
+    s.style.left = (8 + Math.random()*84) + "vw"; s.style.animationDelay = (Math.random()*.4) + "s";
+    document.body.appendChild(s); setTimeout(() => s.remove(), 2400);
+  }
+}
+function addXP(n){ const before = lvl(G.xp); G.xp += n; if (lvl(G.xp) > before) toast("🆙 Level " + lvl(G.xp) + "! Keep it up", true); }
+function award(id){
+  if (G.badges.includes(id)) return;
+  G.badges.push(id); toast(BADGES[id][0] + " New badge: " + BADGES[id][1], true); addXP(20);
+}
+
+// Pace: how much of your budget you are ahead of an even spend across this month
+function pace(){
+  const n = new Date(), mk = ymd(n).slice(0,7), dim = new Date(n.getFullYear(), n.getMonth()+1, 0).getDate();
+  const mine = expenses.filter(e => e.date.startsWith(mk));
+  const ahead = budgetINR * n.getDate() / dim - mine.reduce((s,e) => s + e.amt, 0);
+  return {mk, ahead, pct: ahead / budgetINR * 100, count: mine.length};
+}
+function checkPace(){
+  const p = pace(); if (p.count < 3) return;
+  [[5,"p5",15],[10,"p10",25],[20,"p20",40]].forEach(([th,id,xp]) => {
+    const k = p.mk + ":" + id;
+    if (p.pct >= th && !G.claimed[k]){ G.claimed[k] = 1; toast("💰 " + th + "% ahead of pace! +" + xp + " XP", true); addXP(xp); award(id); }
+  });
+}
+function onLogged(){
+  const xp = 5 + Math.min(10, Math.floor(G.saved / 100)); toast("✅ Logged! +" + xp + " XP"); addXP(xp);
+  const t0 = today();
+  if (G.last !== t0){
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    G.streak = G.last === ymd(y) ? G.streak + 1 : 1; G.last = t0;
+    if (G.streak > 1) toast("🔥 " + G.streak + "-day streak!");
+    if (G.streak >= 3) award("s3");
+    if (G.streak >= 7) award("s7");
+  }
+  award("first"); checkPace(); saveGame();
+}
+
+function renderGame(){
+  const inL = G.xp % 100;
+  $("gLevel").textContent = "Level " + lvlText(G.xp);
+  $("gStreak").textContent = "🔥 " + G.streak + (G.streak === 1 ? " day" : " days");
+  $("gBar").style.width = inL + "%";
+  $("gXp").textContent = G.xp + " XP · " + (100 - inL) + " XP to Level " + (lvl(G.xp) + 1);
+  const p = pace();
+  $("gPace").textContent = p.count < 3 ? "Log 3 expenses this month to unlock your savings pace." :
+    p.ahead >= 0 ? "💰 " + inr(p.ahead) + " ahead of your budget pace. Keep saving to earn rewards." : "⏳ " + inr(-p.ahead) + " behind your budget pace.";
+  $("gBadges").innerHTML = Object.entries(BADGES).map(([id,b]) =>
+    `<div class="badge${G.badges.includes(id) ? " got" : ""}" title="${b[1]}: ${b[2]}" aria-label="${b[1]}"><span>${b[0]}</span><small>${b[1]}</small></div>`).join("");
+  $("kSaved").textContent = inr(G.saved);
+  const cap = 300 * (Math.floor(G.saved / 300) + 1);   // the jar gets a bigger goal each time it fills
+  $("jarFill").setAttribute("y", 85 - Math.min(1, G.saved / cap) * 60);
+  $("jarGoal").textContent = "of " + inr(cap) + " jar";
+  $("kAmt").placeholder = t("amount") + " (" + SYM[S.cur] + ")";
+}
+
+// Money keeper: put money aside for XP (1 XP per ₹10 above your best balance, so withdrawing and re-adding can't be farmed)
+let sndOn = true, actx;
+try{ sndOn = localStorage.getItem("pl-sound") !== "off"; }catch(e){}
+function coinSound(){   // synthesized: a bright "ding", then the coin spinning down on a table
+  if (!sndOn) return;
+  try{
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
+    const t0 = actx.currentTime;
+    [[988,0,.09,"square",.06],[1319,.08,.5,"square",.06],[2637,.08,.4,"triangle",.04],
+     [3300,.5,.08,"sine",.03],[3300,.61,.07,"sine",.03],[3300,.7,.06,"sine",.03],[3300,.77,.05,"sine",.03],[3300,.82,.04,"sine",.03]].forEach(([f,d,len,type,v]) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = type; o.frequency.value = f;
+      g.gain.setValueAtTime(v, t0 + d); g.gain.exponentialRampToValueAtTime(.0001, t0 + d + len);
+      o.connect(g); g.connect(actx.destination); o.start(t0 + d); o.stop(t0 + d + len + .02);
+    });
+  }catch(e){}
+}
+function coinFx(){
+  coinSound();
+  if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  const pig = $("pigSvg"), coin = $("dropCoin");
+  pig.classList.remove("bump"); coin.classList.remove("go"); void pig.getBoundingClientRect();
+  pig.classList.add("bump"); coin.classList.add("go");
+}
+$("sndBtn").addEventListener("click", () => {
+  sndOn = !sndOn; try{ localStorage.setItem("pl-sound", sndOn ? "on" : "off"); }catch(e){}
+  $("sndBtn").textContent = sndOn ? "🔊" : "🔇"; $("sndBtn").setAttribute("aria-pressed", String(sndOn));
+  $("sndBtn").setAttribute("aria-label", sndOn ? "Sound on" : "Sound off"); if (sndOn) coinSound();
+});
+function keep(dir){
+  const msg = $("kMsg"), amt = Math.round(Number($("kAmt").value) / RATE[S.cur] * 1e4) / 1e4;
+  if (!(amt > 0)){ msg.textContent = t("errAmt"); return; }
+  if (dir < 0 && amt > G.saved + 1e-6){ msg.textContent = "You only have " + inr(G.saved) + " in the keeper."; return; }
+  msg.textContent = ""; $("kAmt").value = "";
+  if (dir < 0){ G.saved = Math.max(0, G.saved - amt); toast("Took out " + inr(amt)); }
+  else {
+    coinFx();
+    const oldPeak = G.peak; G.saved += amt; G.peak = Math.max(G.peak, G.saved);
+    const xp = Math.floor((G.peak - oldPeak) / 10);
+    toast("🐷 Kept " + inr(amt) + (xp ? "! +" + xp + " XP" : ""), xp >= 10);
+    if (xp) addXP(xp);
+    if (G.saved >= 500) award("k500");
+    if (G.saved >= 1000) award("k1000");
+  }
+  saveGame(); renderGame();
+}
+$("keepBtn").addEventListener("click", () => keep(1));
+$("takeBtn").addEventListener("click", () => keep(-1));
+$("kAmt").addEventListener("keydown", e => { if (e.key === "Enter") keep(1); });
+
+(function drawCoins(){   // gold coins piled from the bottom of the piggy bank; the clip hides the empty part
+  let c = "";
+  for (let r = 0; r < 7; r++) for (let x = (r % 2 ? 28 : 22), i = 0; x < 100; x += 12, i++){
+    const cx = (x + Math.sin(r*7 + i*3)*1.5).toFixed(1), cy = (82 - r*9 + Math.cos(r*5 + i*2)*1.2).toFixed(1);
+    c += `<circle cx="${cx}" cy="${cy}" r="6.3" fill="#F7C948" stroke="#B8860B" stroke-width="1"/><circle cx="${cx}" cy="${cy}" r="3.5" fill="none" stroke="#D9A21B" stroke-width=".8"/>`;
+  }
+  $("jarCoins").innerHTML = c;
+})();
+$("sndBtn").textContent = sndOn ? "🔊" : "🔇"; $("sndBtn").setAttribute("aria-pressed", String(sndOn));
+load(); loadData(); loadGame(); applyLang();
+</script>
+</body>
+</html>
